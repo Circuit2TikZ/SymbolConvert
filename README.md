@@ -5,11 +5,13 @@ Symbol Convert allows the export of new CircuiTikZ symbols when they are added a
 
 ## Dependencies
 
-Install dependencies:
+The Python environment is managed with [uv](https://docs.astral.sh/uv/). Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+uv sync
 ```
+
+Then open `converter.ipynb` (e.g. in VS Code) and select the kernel from `.venv`.
 
 ## Bugs and Features
 
