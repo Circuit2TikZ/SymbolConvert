@@ -25,6 +25,11 @@ from utils import NODES_AND_PATHS
 from settings import SVGO_BASE_CONFIG, SVGO_CONFIG
 
 
+# has to match the color "bodydiodemarker" in stencil_pgf_node.tex, as written by svgo
+BODY_DIODE_MARKER = "#f0f"
+BODY_DIODE_FILL = "var(--bodydiode-fill, none)"
+
+
 def _compile_DVI_to_SVG_worker(path: pathlib.Path, translateX=0, translateY=0, scale=1):
 	command = [
 		find_tool("dvisvgm"),
@@ -97,6 +102,25 @@ def find_matching_line_point(lines: list[dict]):
 	return point
 
 
+def mark_body_diodes(svg_doc: ET.Element) -> list[ET.Element]:
+	"""
+	Removes the body diode marker color and makes the diode fillable. Returns the changed paths.
+	"""
+	body_diodes = []
+	for element in svg_doc.findall(f".//*[@stroke='{BODY_DIODE_MARKER}']"):
+		del element.attrib["stroke"]
+		if element.tag == "path":
+			paths = [element]
+		else:
+			# for fillable transistors svgo keeps triangle and bar as two paths in a group. Only the triangle is
+			# filled, the bar has an explicit fill="none"
+			paths = [path for path in element.findall(".//path") if path.get("fill") != "none"]
+		for path in paths:
+			path.set("fill", BODY_DIODE_FILL)
+		body_diodes.extend(paths)
+	return body_diodes
+
+
 @dataclass
 class Pin_Anchor:
 	anchor_name: str
@@ -106,6 +130,11 @@ class Pin_Anchor:
 
 def _convert_SVG_to_symbol_worker(svg_content: str, index, is_node, node_description, ID, option_possibility):
 	svg_doc = ET.fromstring(svg_content)
+
+	# replace the body diode marker color (see stencil_pgf_node.tex) with a fill, which can be set by CircuiTikZ-Designer.
+	# This has to happen before extracting the metadata lines, which are not filled.
+	body_diodes = mark_body_diodes(svg_doc)
+
 	parent_map = {c: p for p in svg_doc.iter() for c in p}
 	# extract colored, non-filled metadata lines
 	paths = svg_doc.findall(".//path")
@@ -124,6 +153,11 @@ def _convert_SVG_to_symbol_worker(svg_content: str, index, is_node, node_descrip
 	tikz_name = node_description["name"] if is_node else node_description["drawName"]
 
 	errorcode = 0
+
+	expected_body_diodes = 1 if is_option_active("bodydiode", option_possibility) else 0
+	if len(body_diodes) != expected_body_diodes:
+		print(f"Error parsing {ID}: found {len(body_diodes)} body diode paths, expected {expected_body_diodes}")
+		errorcode = 1
 
 	# the line corresponding to the text anchor point
 	text_line_colors = [svg.Color("#f00"), svg.Color("rgb(255,0,155)")]
