@@ -1,6 +1,11 @@
 
 # Symbol Convert for Circuit2Ti<i>k</i>Z
 
+> [!IMPORTANT]
+> This repository is no longer maintained. The converter is now part of CircuiTikZ-Designer, in the folder `tools/symbol-convert/`. It was moved there in [CircuiTikZ-Designer#115](https://github.com/Circuit2TikZ/CircuiTikZ-Designer/pull/115). Please open issues and pull requests in [CircuiTikZ-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer).
+>
+> The instructions below describe the old version in this repository.
+
 Symbol Convert allows the export of new CircuiTikZ symbols when they are added as an SVG-file. This is how the newest symbols are easily available in [Circuit2Ti<i>k</i>Z-Designer](https://github.com/Circuit2TikZ/CircuiTikZ-Designer)
 
 ## Dependencies
