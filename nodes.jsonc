@@ -2973,10 +2973,6 @@
 			"displayName": "Spark gap (unenclosed)",
 			"groupName": "Miscellaneous",
 			"class": "misc",
-			"options": [
-				{"name": "sparkgap/circle","displayName": "circle"},
-				{"name": "sparkgap/dot","displayName": "dot"}
-			],
 			"drawName": "sparkgap"
 		},
 		{
