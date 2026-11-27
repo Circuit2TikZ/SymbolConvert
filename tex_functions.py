@@ -30,11 +30,10 @@ def _compile_worker(path: pathlib.Path, lualatex: str):
 	out, err = p.communicate()
 
 	# remove auxiliary files
-	extensionBlacklist = [".aux", ".log", ".tmp", ".toc"]
-	for outfile in glob.glob(f"{path.stem}.*", root_dir=path.parent):
-		outfile_path = path.parent / outfile
-		if outfile_path.suffix in extensionBlacklist:
-			outfile_path.unlink()
+	# don't list the directory here: on some filesystems (observed with ntfs3) a listing can contain
+	# the same file several times while other workers create and delete files
+	for extension in [".aux", ".log", ".tmp", ".toc"]:
+		path.with_suffix(extension).unlink(missing_ok=True)
 	if p.returncode != 0:
 		print(f"Error compiling {path.stem}:")
 		print(out.decode())
