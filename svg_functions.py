@@ -16,6 +16,7 @@ from utils import (
 	color_to_index,
 	component_name_from_info,
 	filter_newer,
+	find_tool,
 	options_object_to_array,
 	parse_filename,
 )
@@ -26,7 +27,7 @@ from settings import SVGO_BASE_CONFIG, SVGO_CONFIG
 
 def _compile_DVI_to_SVG_worker(path: pathlib.Path, translateX=0, translateY=0, scale=1):
 	command = [
-		"dvisvgm",
+		find_tool("dvisvgm"),
 		"--bbox=min",
 		"--clipjoin",
 		"--optimize=group-attributes,remove-clippaths,simplify-transform,collapse-groups",
@@ -40,8 +41,10 @@ def _compile_DVI_to_SVG_worker(path: pathlib.Path, translateX=0, translateY=0, s
 		command.append("--scale=" + str(scale))
 	command.append(path.absolute().as_posix())
 
-	p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, cwd=path.parent)
-	out, _ = p.communicate()
+	p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=path.parent)
+	out, err = p.communicate()
+	if p.returncode != 0:
+		raise RuntimeError(f"dvisvgm failed for {path.stem}:\n{err.decode()}")
 	return out.decode()
 
 
@@ -369,9 +372,9 @@ def _convert_DVI_to_symbol_worker(path: pathlib.Path):
 	with open(path.parent / config_name, "w") as f:
 		f.write("module.exports=" + json.dumps(svgo_config, indent=4))
 
-	command = ["svgo", "--config", config_name, "-i", "-", "-o", "-"]
+	command = [find_tool("svgo"), "--config", config_name, "-i", "-", "-o", "-"]
 	p = subprocess.Popen(
-		command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, cwd=path.parent
+		command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=path.parent
 	)
 	out, err = p.communicate(input=svg_content.encode())
 	svg_content = out.decode()
@@ -386,13 +389,16 @@ def _convert_DVI_to_symbol_worker(path: pathlib.Path):
 			with open(path.parent / (path.stem + ".svg"), "w") as f:
 				f.write(svg_content)
 	else:
-		print(f"Error while svg optimizing {path.stem}:", out.decode())
+		print(f"Error while svg optimizing {path.stem}:", err.decode())
 
 	return returncode
 
 
 def convert_DVI_to_SVGs():
 	# call this from the main script
+	# fail early with a single message if a tool is missing
+	find_tool("dvisvgm")
+	find_tool("svgo")
 	all_files = glob.glob("build/*.dvi")
 	all_files = filter_newer(all_files, ".svg")
 	# _convert_DVI_to_symbol_worker(pathlib.Path(all_files[0]))
@@ -401,16 +407,16 @@ def convert_DVI_to_SVGs():
 	)
 	errors = [r for r in results if r != 0]
 	if len(errors) > 0:
-		print(f"A total of {len(errors)} errors occurred during compilation:")
-	else:
-		print("Sucessfully converted all .dvi files to .svg files!")
+		raise RuntimeError(f"A total of {len(errors)} errors occurred during conversion")
+	print("Sucessfully converted all .dvi files to .svg files!")
 
 
 def combine_SVGs_to_symbol():
 	header = '<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>\n<svg\n\tversion="1.1"\n\txmlns="http://www.w3.org/2000/svg"\n\txmlns:xlink="http://www.w3.org/1999/xlink">\n\t<defs>\n'
 	footer = "\n\t</defs>\n</svg>"
 
-	all_files = glob.glob("build/*.svg")
+	# glob order is not guaranteed, but it determines the symbol order in the output
+	all_files = sorted(glob.glob("build/*.svg"))
 	contents = []
 	for file in all_files:
 		with open(file) as f:
@@ -501,15 +507,12 @@ def combine_SVGs_to_symbol():
 	with open(config_name, "w") as f:
 		f.write("module.exports=" + json.dumps(SVGO_CONFIG, indent=4))
 
-	command = ["svgo", "--config", config_name, "-i", "-", "-o", "-"]
-	p = subprocess.Popen(
-		command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, cwd="."
-	)
+	command = [find_tool("svgo"), "--config", config_name, "-i", "-", "-o", "-"]
+	p = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=".")
 	out, err = p.communicate(input=doc.toxml().encode())
 	svg_content = out.decode()
 	if p.returncode != 0:
-		print(f"Error combining symbols to SVG:\n{err.decode()}")
-		return
+		raise RuntimeError(f"Error combining symbols to SVG:\n{err.decode()}")
 
 	with open("symbols.svg", "w") as f:
 		f.write(svg_content)

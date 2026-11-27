@@ -3,9 +3,24 @@ from jsonc_parser.parser import JsoncParser
 import re
 import os
 import pathlib
+import shutil
 from svgelements import Color, Point
 
 NODES_AND_PATHS = JsoncParser.parse_file("nodes.jsonc")
+
+# npm installs the project's tools (svgo) here
+NODE_BIN_DIR = pathlib.Path(__file__).resolve().parent / "node_modules" / ".bin"
+
+
+def find_tool(name: str) -> str:
+	"""
+	Returns the full path of an external tool, preferring the project's local npm installation.
+	Resolving the path is required on Windows, where npm installs tools as .cmd files.
+	"""
+	tool = shutil.which(name, path=str(NODE_BIN_DIR)) or shutil.which(name)
+	if tool is None:
+		raise FileNotFoundError(f"Required tool '{name}' not found in {NODE_BIN_DIR} or on PATH")
+	return tool
 
 
 # Generates a component name based on the index, id, and options.

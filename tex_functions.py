@@ -1,25 +1,33 @@
 from tqdm.contrib.concurrent import thread_map
+import functools
 import glob
 import os
 import pathlib
 import subprocess
-from utils import NODES_AND_PATHS, component_name_from_info, filter_newer, index_to_color, options_object_to_array
+from utils import (
+	NODES_AND_PATHS,
+	component_name_from_info,
+	filter_newer,
+	find_tool,
+	index_to_color,
+	options_object_to_array,
+)
 
 
-def _compile_worker(path: pathlib.Path):
+def _compile_worker(path: pathlib.Path, lualatex: str):
 	"""
 	Worker function to compile a single .tex file to .dvi.
 	"""
 	command = [
-		"lualatex",
+		lualatex,
 		"-halt-on-error",
 		"-output-format=dvi",
 		"-interaction=nonstopmode",
-		f'-jobname="{path.stem}"',
+		f"-jobname={path.stem}",
 		path.absolute(),
 	]
-	p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, shell=True, cwd=path.parent)
-	out, _ = p.communicate()
+	p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=path.parent)
+	out, err = p.communicate()
 
 	# remove auxiliary files
 	extensionBlacklist = [".aux", ".log", ".tmp", ".toc"]
@@ -30,19 +38,26 @@ def _compile_worker(path: pathlib.Path):
 	if p.returncode != 0:
 		print(f"Error compiling {path.stem}:")
 		print(out.decode())
+		print(err.decode())
 	return p.returncode
 
 
 def compile_tex_files():
+	lualatex = find_tool("lualatex")
 	all_files = glob.glob("build/*.tex")
 	all_files = filter_newer(all_files, ".dvi")
 
-	results = thread_map(_compile_worker, all_files, desc="Compiling .tex files", unit="file", smoothing=0.1)
+	results = thread_map(
+		functools.partial(_compile_worker, lualatex=lualatex),
+		all_files,
+		desc="Compiling .tex files",
+		unit="file",
+		smoothing=0.1,
+	)
 	error_rs = [r for r in results if r != 0]
 	if len(error_rs) > 0:
-		print(f"A total of {len(error_rs)} errors occurred during compilation:")
-	else:
-		print("Sucessfully compiled all .tex files!")
+		raise RuntimeError(f"A total of {len(error_rs)} errors occurred during compilation")
+	print("Sucessfully compiled all .tex files!")
 
 
 def create_tex_files_from_json(output_dir="build"):
