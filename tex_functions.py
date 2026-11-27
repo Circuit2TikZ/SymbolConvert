@@ -115,7 +115,7 @@ def create_tex_files_from_json(output_dir="build"):
 
 	# Iterate through each path in the JSON data
 	for index, path in enumerate(NODES_AND_PATHS["path"]):
-		fillable = node["fillable"] if "fillable" in path else False
+		fillable = path.get("fillable", False)
 		option_possibilities = options_object_to_array(path["options"] if "options" in path else [])
 		for tmp, option_possibility in enumerate(option_possibilities):
 			options = [option["name"] for option in option_possibility]
